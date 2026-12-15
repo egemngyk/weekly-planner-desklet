@@ -216,7 +216,7 @@ const DEFAULT_EXAMPLE = {
     color: 'blue',
     important: true,
     todo: true,
-    done: false
+    done: []
 };
 
 const Model = {
@@ -244,7 +244,7 @@ const Model = {
         if (e.color) res.color = e.color;
         if (e.important) res.important = true;
         if (e.todo) res.todo = true;
-        if (e.done) res.done = true;
+        if (Array.isArray(e.done) && e.done.length) res.done = e.done.slice();
         return res;
     },
 
@@ -274,7 +274,24 @@ const Model = {
         };
     },
 
-    cleanEntry: function (it) {
+    /* done is a list of YYYY-MM-DD dates on which the entry was completed.
+     * Legacy boolean done values are converted: true -> [date] when the entry's date is known. */
+    cleanDone: function (v, date) {
+        if (Array.isArray(v)) {
+            const out = [];
+            v.forEach(function (s) {
+                if (typeof s === 'string' && parseIso(s) && out.indexOf(s) < 0) out.push(s);
+            });
+            return out.sort();
+        }
+        return Model.toBool(v) && date ? [date] : [];
+    },
+
+    isDone: function (e, date) {
+        return !!(e && Array.isArray(e.done) && e.done.indexOf(date) >= 0);
+    },
+
+    cleanEntry: function (it, date) {
         if (!it || typeof it !== 'object') return null;
         const title = Model.str(it.title).trim().slice(0, 200);
         if (!title) return null;
@@ -285,7 +302,7 @@ const Model = {
             color: resolveColor(it.color) || '',
             important: Model.toBool(it.important),
             todo: Model.toBool(it.todo),
-            done: Model.toBool(it.done)
+            done: Model.cleanDone(it.done, date)
         };
     },
 
@@ -304,7 +321,7 @@ const Model = {
         const lo = addDays(mondayOf(today()), -56), hi = addDays(mondayOf(today()), 364);
         const put = function (date, src, over, done) {
             const e = Model.cleanEntry(Object.assign({}, src, over || {}, {
-                id: newId(), todo: src.todo === undefined ? true : src.todo, done: done
+                id: newId(), todo: src.todo === undefined ? true : src.todo, done: done ? [date] : []
             }));
             if (e) Model.push(d, date, e);
         };
@@ -373,7 +390,7 @@ const Model = {
         if (datesSource) {
             Object.keys(datesSource).forEach(function (k) {
                 if (!parseIso(k) || !Array.isArray(datesSource[k])) return;
-                const list = datesSource[k].map(Model.cleanEntry).filter(Boolean);
+                const list = datesSource[k].map(function (it) { return Model.cleanEntry(it, k); }).filter(Boolean);
                 if (list.length) d.days[k] = list;
             });
         } else if ((raw.version && raw.version !== 3) || Array.isArray(raw.items) || raw.weeks) {
@@ -418,7 +435,7 @@ const Model = {
             dates.push(date);
             const dated = data.days[date] || [];
             const rep = (weekly[i] || []).map(function (e) {
-                return Object.assign({}, e, { _weekly: true, _source: e });
+                return Object.assign({}, e, { _weekly: true, _source: e, _date: date });
             });
             days.push(rep.concat(dated));
         }
@@ -451,7 +468,7 @@ const Model = {
 
     /* Adds a new entry at the bottom of the day. */
     add: function (data, date, fields) {
-        const e = Model.cleanEntry(Object.assign({}, fields, { id: newId(), done: false }));
+        const e = Model.cleanEntry(Object.assign({}, fields, { id: newId(), done: [] }), date);
         if (e) Model.push(data, date, e);
         return e;
     },
@@ -472,10 +489,19 @@ const Model = {
         }
     },
 
-    toggleDone: function (a, b) {
+    toggleDone: function (a, b, date) {
         const e = b || a;
         const data = b ? a : null;
-        e.done = !e.done;
+        if (!date) date = e._date || null;
+        if (!date && data && e.id) {
+            const f = Model.find(data, e.id);
+            if (f && !f.weekly) date = f.date;
+        }
+        if (!date) return;
+        if (!Array.isArray(e.done)) e.done = Model.cleanDone(e.done, date);
+        const i = e.done.indexOf(date);
+        if (i >= 0) e.done.splice(i, 1); else e.done.push(date);
+        e.done.sort();
         if (e._source && typeof e._source === 'object') {
             e._source.done = e.done;
         }
@@ -494,6 +520,14 @@ const Model = {
         if (!f) return false;
         data.days[f.date].splice(f.index, 1);
         if (!data.days[f.date].length) delete data.days[f.date];
+        if (Array.isArray(f.entry.done) && f.date !== toDate) {
+            const di = f.entry.done.indexOf(f.date);
+            if (di >= 0) {
+                f.entry.done.splice(di, 1);
+                if (f.entry.done.indexOf(toDate) < 0) f.entry.done.push(toDate);
+                f.entry.done.sort();
+            }
+        }
         const dst = data.days[toDate] || (data.days[toDate] = []);
         const i = Math.max(0, Math.min(dst.length, toIndex));
         dst.splice(i, 0, f.entry);
@@ -550,7 +584,7 @@ const Model = {
         used.forEach(function (u, j) { if (!u) free.push(j); });
         clean.forEach(function (r, i) { if (match[i] < 0 && free.length) match[i] = free.shift(); });
         return clean.map(function (r, i) {
-            return match[i] >= 0 ? Object.assign({}, oldList[match[i]], r) : Object.assign({ id: newId(), done: false }, r);
+            return match[i] >= 0 ? Object.assign({}, oldList[match[i]], r) : Object.assign({ id: newId(), done: [] }, r);
         });
     },
 
@@ -1603,7 +1637,7 @@ PlannerDesklet.prototype = {
         const t = this._theme, compact = !!this.cfg_compact;
         const color = e.color || t.accent;
         const ds = this.cfg_doneStyle;
-        const todo = !!e.todo, done = todo && e.done;
+        const todo = !!e.todo, done = todo && Model.isDone(e, date);
         const hasStrike = ds === 'strike' || ds === 'both';
         const hasDim = ds === 'dim' || ds === 'both';
 
@@ -1706,8 +1740,8 @@ PlannerDesklet.prototype = {
             };
 
             chk.connect('clicked', function () {
-                Model.toggleDone(this.data, e);
-                updateVisual(e.done);
+                Model.toggleDone(this.data, e, date);
+                updateVisual(Model.isDone(e, date));
                 this._scheduleSave();
             }.bind(this));
         }

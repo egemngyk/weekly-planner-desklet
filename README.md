@@ -43,6 +43,8 @@ The Configure window itself (setting names) is always shown in English.
   - `weekly`: repeating tasks for each day (`monday` .. `sunday`).
   - `dates`: tasks specific to a date (`YYYY-MM-DD`). Adding tasks with the **＋** button adds them here.
   Both weekly recurring tasks and date-specific tasks are combined and displayed together on each day.
+  Each entry stores its completed dates in a `done` array (`["YYYY-MM-DD", ...]`), so checking off a weekly
+  recurring task only marks that date and does not affect other weeks.
 - Removing or uninstalling the desklet does not delete data or settings files (so nothing is lost when reloading or reinstalling).
 
 ## Supported versions / assumptions

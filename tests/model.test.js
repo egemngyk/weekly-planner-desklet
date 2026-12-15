@@ -10,7 +10,7 @@ new Function('module', 'exports', src)(mod, mod.exports);
 const { Model, parseIso, addDays, iso, mondayOf, today, formatRange, longDate, resolveColor, PALETTE } = mod.exports;
 const wk = d => parseIso(d);
 const f = (title, extra) => Object.assign({ title: title, notes: '', color: '', important: false, todo: false }, extra || {});
-const day = (data, date) => (data.days[date] || []).map(e => e.title + (e.done ? '✓' : ''));
+const day = (data, date) => (data.days[date] || []).map(e => e.title + (Model.isDone(e, date) ? '✓' : ''));
 const week = (data, mon) => Model.week(data, wk(mon)).days.map(l => l.map(e => e.title).join(','));
 
 assert.strictEqual(parseIso('2026-11-02').getDay(), 1); // Monday
@@ -30,21 +30,30 @@ assert.strictEqual(b.todo, true); assert.strictEqual(b.important, true); assert.
 assert.ok(a.id && a.id !== b.id && b.id !== c.id);
 
 /* ---- done / update / remove ---- */
-Model.toggleDone(b);
+Model.toggleDone(d, b);
+assert.deepStrictEqual(b.done, ['2026-11-02']);
 assert.deepStrictEqual(day(d, '2026-11-02'), ['A', 'B✓', 'C']);
 Model.toggleDone(d, b);
-assert.strictEqual(b.done, false);
-/* Test weekly repeat toggleDone */
-d.weekly[0] = [{ id: 'w_test', title: 'WeeklyTask', todo: true, done: false }];
+assert.deepStrictEqual(b.done, []);
+/* Weekly repeats keep done dates separately per week */
+d.weekly[0] = [{ id: 'w_test', title: 'WeeklyTask', todo: true, done: [] }];
 const wWeek = Model.week(d, wk('2026-11-02'));
 const wItem = wWeek.days[0].find(e => e.id === 'w_test');
 assert.ok(wItem);
 Model.toggleDone(d, wItem);
-assert.strictEqual(wItem.done, true);
-assert.strictEqual(d.weekly[0][0].done, true);
+assert.ok(Model.isDone(wItem, '2026-11-02'));
+assert.deepStrictEqual(d.weekly[0][0].done, ['2026-11-02']);
+const wNextWeek = Model.week(d, wk('2026-11-09'));
+const wNext = wNextWeek.days[0].find(e => e.id === 'w_test');
+assert.ok(wNext && !Model.isDone(wNext, '2026-11-09'));
+Model.toggleDone(d, wNext);
+assert.deepStrictEqual(d.weekly[0][0].done, ['2026-11-02', '2026-11-09']);
+assert.ok(Model.isDone(wItem, '2026-11-02'));
+assert.ok(Model.isDone(wNext, '2026-11-09'));
 Model.toggleDone(d, wItem);
-assert.strictEqual(wItem.done, false);
-assert.strictEqual(d.weekly[0][0].done, false);
+assert.deepStrictEqual(d.weekly[0][0].done, ['2026-11-09']);
+assert.ok(!Model.isDone(wItem, '2026-11-02'));
+assert.ok(Model.isDone(wNext, '2026-11-09'));
 d.weekly[0] = [];
 Model.update(d, c, f('C2', { color: '#4f9dde', important: true }));
 assert.strictEqual(c.title, 'C2'); assert.strictEqual(c.color, '#4f9dde'); assert.strictEqual(c.id, d.days['2026-11-02'][2].id);
@@ -74,8 +83,10 @@ assert.strictEqual(Model.move(d, idB, '2026-11-05', 0), true);                  
 assert.deepStrictEqual(day(d, '2026-11-02'), ['D', 'C', 'A']);
 assert.deepStrictEqual(day(d, '2026-11-05'), ['B']);
 assert.strictEqual(d.days['2026-11-05'][0].id, idB);                              // same entry (id kept)
-Model.toggleDone(d.days['2026-11-05'][0]);
+Model.toggleDone(d, d.days['2026-11-05'][0]);
+assert.deepStrictEqual(d.days['2026-11-05'][0].done, ['2026-11-05']);
 Model.move(d, idB, '2026-11-02', 1);
+assert.deepStrictEqual(d.days['2026-11-02'][1].done, ['2026-11-02']);
 assert.deepStrictEqual(day(d, '2026-11-02'), ['D', 'B✓', 'C', 'A']);              // state moves with the entry
 assert.deepStrictEqual(Object.keys(d.days), ['2026-11-02']);
 assert.strictEqual(Model.move(d, 'nope', '2026-11-02', 0), false);
@@ -89,7 +100,13 @@ assert.deepStrictEqual(Object.keys(bad.days), ['2026-11-02']);
 assert.strictEqual(bad.days['2026-11-02'].length, 1);
 assert.strictEqual(bad.days['2026-11-02'][0].color, '');
 assert.strictEqual(bad.days['2026-11-02'][0].todo, true);
+assert.deepStrictEqual(bad.days['2026-11-02'][0].done, []);
 assert.strictEqual(bad.ui.weekOffset, 5000);
+const legacyDone = Model.normalize({ version: 3,
+    days: { '2026-11-02': [{ id: 'x', title: 'Old dated done', done: true }] },
+    weekly: { monday: [{ id: 'w', title: 'Old weekly done', done: true }] } });
+assert.deepStrictEqual(legacyDone.days['2026-11-02'][0].done, ['2026-11-02']);
+assert.deepStrictEqual(legacyDone.weekly[0][0].done, []);
 assert.strictEqual(bad.ui.selected, null);
 assert.strictEqual(Model.normalize({ version: 3, ui: { selected: '2026-11-03' } }).ui.selected, '2026-11-03');
 assert.deepStrictEqual(Model.normalize(null).days, {});
