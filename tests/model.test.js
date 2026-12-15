@@ -55,6 +55,34 @@ assert.deepStrictEqual(d.weekly[0][0].done, ['2026-11-09']);
 assert.ok(!Model.isDone(wItem, '2026-11-02'));
 assert.ok(Model.isDone(wNext, '2026-11-09'));
 d.weekly[0] = [];
+/* Hidden dates are also stored per week: only that occurrence disappears */
+d.weekly[0] = [{ id: 'w_hide', title: 'HiddenTask', todo: false, done: [], hidden: [] }];
+const hWeek = Model.week(d, wk('2026-11-02'));
+const hItem = hWeek.days[0].find(e => e.id === 'w_hide');
+assert.ok(hItem);
+Model.setHidden(d, hItem, '2026-11-02', true);
+assert.deepStrictEqual(d.weekly[0][0].hidden, ['2026-11-02']);
+assert.ok(!Model.week(d, wk('2026-11-02')).days[0].some(e => e.id === 'w_hide'));
+assert.ok(Model.week(d, wk('2026-11-09')).days[0].some(e => e.id === 'w_hide'));
+const hShown = Model.week(d, wk('2026-11-02'), true).days[0].find(e => e.id === 'w_hide');
+assert.ok(hShown && hShown._hidden);
+assert.ok(Model.isHidden(hShown, '2026-11-02'));
+Model.setHidden(d, hShown, '2026-11-02', false);
+assert.deepStrictEqual(d.weekly[0][0].hidden, []);
+assert.ok(Model.week(d, wk('2026-11-02')).days[0].some(e => e.id === 'w_hide'));
+/* Editing a weekly occurrence updates the stored weekly entry */
+Model.update(d, Model.week(d, wk('2026-11-02')).days[0].find(e => e.id === 'w_hide'), f('HiddenTask edited'));
+assert.strictEqual(d.weekly[0][0].title, 'HiddenTask edited');
+d.weekly[0] = [];
+/* Date-specific entries can be hidden for their own date too */
+const hDated = Model.add(d, '2026-11-03', f('Hidden dated'));
+Model.setHidden(d, hDated, '2026-11-03', true);
+assert.deepStrictEqual(hDated.hidden, ['2026-11-03']);
+assert.ok(!Model.week(d, wk('2026-11-02')).days[1].some(e => e.id === hDated.id));
+assert.ok(Model.week(d, wk('2026-11-02'), true).days[1].some(e => e.id === hDated.id && e._hidden));
+Model.setHidden(d, hDated, '2026-11-03', false);
+assert.deepStrictEqual(hDated.hidden, []);
+Model.remove(d, hDated.id);
 Model.update(d, c, f('C2', { color: '#4f9dde', important: true }));
 assert.strictEqual(c.title, 'C2'); assert.strictEqual(c.color, '#4f9dde'); assert.strictEqual(c.id, d.days['2026-11-02'][2].id);
 Model.update(d, c, f('', {}));                                                    // invalid update is ignored
@@ -103,10 +131,12 @@ assert.strictEqual(bad.days['2026-11-02'][0].todo, true);
 assert.deepStrictEqual(bad.days['2026-11-02'][0].done, []);
 assert.strictEqual(bad.ui.weekOffset, 5000);
 const legacyDone = Model.normalize({ version: 3,
-    days: { '2026-11-02': [{ id: 'x', title: 'Old dated done', done: true }] },
-    weekly: { monday: [{ id: 'w', title: 'Old weekly done', done: true }] } });
+    days: { '2026-11-02': [{ id: 'x', title: 'Old dated done', done: true, hidden: true }] },
+    weekly: { monday: [{ id: 'w', title: 'Old weekly done', done: true, hidden: true }] } });
 assert.deepStrictEqual(legacyDone.days['2026-11-02'][0].done, ['2026-11-02']);
+assert.deepStrictEqual(legacyDone.days['2026-11-02'][0].hidden, ['2026-11-02']);
 assert.deepStrictEqual(legacyDone.weekly[0][0].done, []);
+assert.deepStrictEqual(legacyDone.weekly[0][0].hidden, []);
 assert.strictEqual(bad.ui.selected, null);
 assert.strictEqual(Model.normalize({ version: 3, ui: { selected: '2026-11-03' } }).ui.selected, '2026-11-03');
 assert.deepStrictEqual(Model.normalize(null).days, {});

@@ -53,6 +53,7 @@ const I18N = {
         today: 'Today',
         menuWPlus: 'Width +60', menuWMinus: 'Width −60', menuHPlus: 'Height +60', menuHMinus: 'Height −60',
         menuGoto: 'Go to this week',
+        menuShowHidden: 'Show/hide hidden entries',
         renderErr: 'Display error (see the log).',
         allHidden: 'All days are hidden.\nEnable some in Configure → Entries.',
         cancel: 'Cancel', save: 'Save', del: 'Delete',
@@ -60,6 +61,7 @@ const I18N = {
         fTitle: 'Title', fNotes: 'Notes', fColor: 'Color', fOptions: 'Type',
         hintTitle: 'Title', hintNotes: 'Description / notes (optional)',
         colorDefault: 'Default', toDo: 'To-do', important: '★ Important',
+        hideThisWeek: 'Hide this week', hidden: 'hidden',
         errTitle: 'Title is required.',
         delEntry: 'Delete entry',
         confirmDel: function (t) { return 'Delete “' + t + '”?'; },
@@ -79,6 +81,7 @@ const I18N = {
         today: 'Bugün',
         menuWPlus: 'Genişlik +60', menuWMinus: 'Genişlik −60', menuHPlus: 'Yükseklik +60', menuHMinus: 'Yükseklik −60',
         menuGoto: 'Bu haftaya git',
+        menuShowHidden: 'Gizli kayıtları göster/gizle',
         renderErr: 'Görüntüleme hatası (günlüğe bakın).',
         allHidden: 'Tüm günler gizli.\nYapılandır → Entries bölümünden açın.',
         cancel: 'İptal', save: 'Kaydet', del: 'Sil',
@@ -86,6 +89,7 @@ const I18N = {
         fTitle: 'Başlık', fNotes: 'Not', fColor: 'Renk', fOptions: 'Tür',
         hintTitle: 'Başlık', hintNotes: 'Açıklama / not (isteğe bağlı)',
         colorDefault: 'Varsayılan', toDo: 'Yapılacak', important: '★ Önemli',
+        hideThisWeek: 'Bu hafta gizle', hidden: 'gizli',
         errTitle: 'Başlık gerekli.',
         delEntry: 'Kaydı sil',
         confirmDel: function (t) { return '“' + t + '” silinsin mi?'; },
@@ -216,7 +220,8 @@ const DEFAULT_EXAMPLE = {
     color: 'blue',
     important: true,
     todo: true,
-    done: []
+    done: [],
+    hidden: []
 };
 
 const Model = {
@@ -245,6 +250,7 @@ const Model = {
         if (e.important) res.important = true;
         if (e.todo) res.todo = true;
         if (Array.isArray(e.done) && e.done.length) res.done = e.done.slice();
+        if (Array.isArray(e.hidden) && e.hidden.length) res.hidden = e.hidden.slice();
         return res;
     },
 
@@ -274,9 +280,9 @@ const Model = {
         };
     },
 
-    /* done is a list of YYYY-MM-DD dates on which the entry was completed.
-     * Legacy boolean done values are converted: true -> [date] when the entry's date is known. */
-    cleanDone: function (v, date) {
+    /* Date lists (done / hidden) keep YYYY-MM-DD values only, without duplicates.
+     * Legacy boolean values are converted: true -> [date] when the entry's date is known. */
+    cleanDates: function (v, date) {
         if (Array.isArray(v)) {
             const out = [];
             v.forEach(function (s) {
@@ -287,8 +293,15 @@ const Model = {
         return Model.toBool(v) && date ? [date] : [];
     },
 
+    cleanDone: function (v, date) { return Model.cleanDates(v, date); },
+    cleanHidden: function (v, date) { return Model.cleanDates(v, date); },
+
     isDone: function (e, date) {
         return !!(e && Array.isArray(e.done) && e.done.indexOf(date) >= 0);
+    },
+
+    isHidden: function (e, date) {
+        return !!(e && Array.isArray(e.hidden) && e.hidden.indexOf(date) >= 0);
     },
 
     cleanEntry: function (it, date) {
@@ -302,7 +315,8 @@ const Model = {
             color: resolveColor(it.color) || '',
             important: Model.toBool(it.important),
             todo: Model.toBool(it.todo),
-            done: Model.cleanDone(it.done, date)
+            done: Model.cleanDone(it.done, date),
+            hidden: Model.cleanHidden(it.hidden, date)
         };
     },
 
@@ -426,16 +440,28 @@ const Model = {
     },
 
     /* The entries of the 7 days starting at `start` (a Monday).
-     * Merges weekly-repeat entries (data.weekly[i]) with the date-specific ones. */
-    week: function (data, start) {
+     * Merges weekly-repeat entries (data.weekly[i]) with the date-specific ones.
+     * Entries hidden on that date are skipped unless showHidden is true. */
+    week: function (data, start, showHidden) {
         const dates = [], days = [];
         const weekly = Array.isArray(data.weekly) ? data.weekly : [];
+        const visible = function (e, date) {
+            return showHidden || !Model.isHidden(e, date);
+        };
         for (let i = 0; i < 7; i++) {
             const date = iso(addDays(start, i));
             dates.push(date);
-            const dated = data.days[date] || [];
-            const rep = (weekly[i] || []).map(function (e) {
-                return Object.assign({}, e, { _weekly: true, _source: e, _date: date });
+            const dated = (data.days[date] || []).filter(function (e) {
+                return visible(e, date);
+            }).map(function (e) {
+                return Model.isHidden(e, date) ? Object.assign({}, e, { _date: date, _hidden: true, _source: e }) : e;
+            });
+            const rep = (weekly[i] || []).filter(function (e) {
+                return visible(e, date);
+            }).map(function (e) {
+                const occ = Object.assign({}, e, { _weekly: true, _source: e, _date: date });
+                if (Model.isHidden(e, date)) occ._hidden = true;
+                return occ;
             });
             days.push(rep.concat(dated));
         }
@@ -475,7 +501,14 @@ const Model = {
 
     update: function (data, e, fields) {
         const n = Model.cleanEntry(Object.assign({}, e, fields, { id: e.id }));
-        if (n) Object.assign(e, n);
+        if (!n) return;
+        Object.assign(e, n);
+        /* Weekly occurrences and revealed hidden entries are clones: keep the stored entry in sync. */
+        if (e._source && typeof e._source === 'object') Object.assign(e._source, n);
+        if (data && e.id) {
+            const f = Model.find(data, e.id);
+            if (f && f.entry && f.entry !== e && f.entry !== e._source) Object.assign(f.entry, n);
+        }
     },
 
     remove: function (data, id) {
@@ -489,7 +522,23 @@ const Model = {
         }
     },
 
-    toggleDone: function (a, b, date) {
+    _setDateList: function (data, e, date, key, on) {
+        if (!e || !date) return;
+        if (!Array.isArray(e[key])) e[key] = Model.cleanDates(e[key], date);
+        const i = e[key].indexOf(date);
+        if (on && i < 0) e[key].push(date);
+        if (!on && i >= 0) e[key].splice(i, 1);
+        e[key].sort();
+        if (e._source && typeof e._source === 'object') {
+            e._source[key] = e[key];
+        }
+        if (data && e.id) {
+            const f = Model.find(data, e.id);
+            if (f && f.entry) f.entry[key] = e[key];
+        }
+    },
+
+    _toggleDateList: function (a, b, date, key) {
         const e = b || a;
         const data = b ? a : null;
         if (!date) date = e._date || null;
@@ -498,17 +547,19 @@ const Model = {
             if (f && !f.weekly) date = f.date;
         }
         if (!date) return;
-        if (!Array.isArray(e.done)) e.done = Model.cleanDone(e.done, date);
-        const i = e.done.indexOf(date);
-        if (i >= 0) e.done.splice(i, 1); else e.done.push(date);
-        e.done.sort();
-        if (e._source && typeof e._source === 'object') {
-            e._source.done = e.done;
-        }
-        if (data && e.id) {
-            const f = Model.find(data, e.id);
-            if (f && f.entry) f.entry.done = e.done;
-        }
+        Model._setDateList(data, e, date, key, !(Array.isArray(e[key]) && e[key].indexOf(date) >= 0));
+    },
+
+    toggleDone: function (a, b, date) {
+        Model._toggleDateList(a, b, date, 'done');
+    },
+
+    toggleHidden: function (a, b, date) {
+        Model._toggleDateList(a, b, date, 'hidden');
+    },
+
+    setHidden: function (data, e, date, hidden) {
+        Model._setDateList(data, e, date, 'hidden', !!hidden);
     },
 
     /*
@@ -520,14 +571,15 @@ const Model = {
         if (!f) return false;
         data.days[f.date].splice(f.index, 1);
         if (!data.days[f.date].length) delete data.days[f.date];
-        if (Array.isArray(f.entry.done) && f.date !== toDate) {
-            const di = f.entry.done.indexOf(f.date);
+        ['done', 'hidden'].forEach(function (key) {
+            if (!Array.isArray(f.entry[key]) || f.date === toDate) return;
+            const di = f.entry[key].indexOf(f.date);
             if (di >= 0) {
-                f.entry.done.splice(di, 1);
-                if (f.entry.done.indexOf(toDate) < 0) f.entry.done.push(toDate);
-                f.entry.done.sort();
+                f.entry[key].splice(di, 1);
+                if (f.entry[key].indexOf(toDate) < 0) f.entry[key].push(toDate);
+                f.entry[key].sort();
             }
-        }
+        });
         const dst = data.days[toDate] || (data.days[toDate] = []);
         const i = Math.max(0, Math.min(dst.length, toIndex));
         dst.splice(i, 0, f.entry);
@@ -584,7 +636,7 @@ const Model = {
         used.forEach(function (u, j) { if (!u) free.push(j); });
         clean.forEach(function (r, i) { if (match[i] < 0 && free.length) match[i] = free.shift(); });
         return clean.map(function (r, i) {
-            return match[i] >= 0 ? Object.assign({}, oldList[match[i]], r) : Object.assign({ id: newId(), done: [] }, r);
+            return match[i] >= 0 ? Object.assign({}, oldList[match[i]], r) : Object.assign({ id: newId(), done: [], hidden: [] }, r);
         });
     },
 
@@ -710,6 +762,7 @@ PlannerDesklet.prototype = {
         this._rsTimer = null;
         this._rsGrab = false;
         this._suppressUntil = 0;
+        this._showHidden = false;
         this._lastAppliedJson = '';
         this._fileMonitor = null;
         this._renderIdle = null;
@@ -1257,6 +1310,10 @@ PlannerDesklet.prototype = {
             add('menuHPlus', function () { bump('height', 60, 160, 1600); });
             add('menuHMinus', function () { bump('height', -60, 160, 1600); });
             add('menuGoto', function () { self._gotoWeek(0); });
+            add('menuShowHidden', function () {
+                self._showHidden = !self._showHidden;
+                self._render();
+            });
         } catch (e) {
             global.logError('[weekly-planner] could not add menu items: ' + e);
         }
@@ -1463,7 +1520,7 @@ PlannerDesklet.prototype = {
                 this._subTitle.set_text('');
                 this._subTitle.hide();
             }
-            const week = Model.week(this.data, start);
+            const week = Model.week(this.data, start, this._showHidden);
             this._layout = [];
             this._body.destroy_all_children();
             if (this.cfg_layoutMode === 'rows') this._renderRows(week); else this._renderCols(week);
@@ -1637,7 +1694,7 @@ PlannerDesklet.prototype = {
         const t = this._theme, compact = !!this.cfg_compact;
         const color = e.color || t.accent;
         const ds = this.cfg_doneStyle;
-        const todo = !!e.todo, done = todo && Model.isDone(e, date);
+        const todo = !!e.todo, done = todo && Model.isDone(e, date), hidden = !!e._hidden;
         const hasStrike = ds === 'strike' || ds === 'both';
         const hasDim = ds === 'dim' || ds === 'both';
 
@@ -1652,6 +1709,7 @@ PlannerDesklet.prototype = {
         const edge = e.important ? t.imp : color;
         btn.style = 'border-left-color:' + edge + '; background-color:' + rgba(color, e.important ? 0.30 : 0.16) + ';';
         if (this._drag && this._drag.id === e.id) btn.opacity = 110;
+        else if (hidden) btn.opacity = 100;
         else if (done && hasDim) btn.opacity = 120;
 
         const row = new St.BoxLayout({ style_class: 'wp-item-row' });
@@ -1709,7 +1767,8 @@ PlannerDesklet.prototype = {
         if (done && hasStrike) titleClass += ' wp-strike';
 
         const title = new St.Label({
-            text: (e.important && this.cfg_showStar !== false ? '★ ' : '') + trunc(e.title, compact ? 60 : 120),
+            text: (hidden ? '[' + this._t('hidden') + '] ' : '') +
+                (e.important && this.cfg_showStar !== false ? '★ ' : '') + trunc(e.title, compact ? 60 : 120),
             style_class: titleClass,
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER
@@ -1869,7 +1928,12 @@ PlannerDesklet.prototype = {
             }
         }
         const self = this;
-        const st = { color: e ? e.color : '', important: e ? !!e.important : false, todo: e ? !!e.todo : false };
+        const st = {
+            color: e ? e.color : '',
+            important: e ? !!e.important : false,
+            todo: e ? !!e.todo : false,
+            hidden: e ? Model.isHidden(e, dateStr) : false
+        };
         const heading = (e ? this._t('editEntry') : this._t('newEntry')) + ' — ' + longDate(parseIso(dateStr), this.cfg_language);
         const dlg = this._newDialog(heading);
         const L = dlg.contentLayout;
@@ -1893,6 +1957,7 @@ PlannerDesklet.prototype = {
         const opts = new St.BoxLayout({ style: 'spacing:6px;' });
         opts.add_actor(toggleChip(this._t('toDo'), function () { return st.todo; }, function (v) { st.todo = v; }, null));
         opts.add_actor(toggleChip(this._t('important'), function () { return st.important; }, function (v) { st.important = v; }, this._theme.imp));
+        opts.add_actor(toggleChip(this._t('hideThisWeek'), function () { return st.hidden; }, function (v) { st.hidden = v; }, null));
         L.add_actor(field(this._t('fOptions'), opts));
 
         const errL = new St.Label({ text: '', style: 'color:#ff7b72; padding-top:6px;' });
@@ -1905,8 +1970,10 @@ PlannerDesklet.prototype = {
             dlg.close();
             if (e) {
                 Model.update(self.data, e, fields);
+                Model.setHidden(self.data, e, dateStr, st.hidden);
             } else {
-                Model.add(self.data, dateStr, fields);
+                const added = Model.add(self.data, dateStr, fields);
+                if (added) Model.setHidden(self.data, added, dateStr, st.hidden);
                 // Point the entries list editor at the week containing this new entry,
                 // so it immediately appears in the weekItems list widgets.
                 try {
