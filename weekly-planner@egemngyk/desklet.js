@@ -61,7 +61,7 @@ const I18N = {
         fTitle: 'Title', fNotes: 'Notes', fColor: 'Color', fOptions: 'Type',
         hintTitle: 'Title', hintNotes: 'Description / notes (optional)',
         colorDefault: 'Default', toDo: 'To-do', important: '★ Important',
-        hideThisWeek: 'Hide this week', hidden: 'hidden',
+        hideThisWeek: 'Hide this week',
         errTitle: 'Title is required.',
         delEntry: 'Delete entry',
         confirmDel: function (t) { return 'Delete “' + t + '”?'; },
@@ -89,7 +89,7 @@ const I18N = {
         fTitle: 'Başlık', fNotes: 'Not', fColor: 'Renk', fOptions: 'Tür',
         hintTitle: 'Başlık', hintNotes: 'Açıklama / not (isteğe bağlı)',
         colorDefault: 'Varsayılan', toDo: 'Yapılacak', important: '★ Önemli',
-        hideThisWeek: 'Bu hafta gizle', hidden: 'gizli',
+        hideThisWeek: 'Bu hafta gizle',
         errTitle: 'Başlık gerekli.',
         delEntry: 'Kaydı sil',
         confirmDel: function (t) { return '“' + t + '” silinsin mi?'; },
@@ -1272,7 +1272,8 @@ PlannerDesklet.prototype = {
         this._root.style = 'background-color:' + t.bg + '; border:' + this.cfg_borderWidth + 'px solid ' + t.border +
             '; border-radius:' + this.cfg_borderRadius + 'px; padding:' + this._px(8) + 'px; color:' + t.text + '; font-size:' + t.fs + 'px;';
         const navStyle = 'color:' + t.text + '; padding:' + this._px(2) + 'px ' + this._px(8) + 'px; border-radius:' + this._px(6) + 'px; font-size:' + Math.round(t.fs * 1.25) + 'px;';
-        [this._btnPrev, this._btnNext, this._btnToday, this._btnAdd].forEach(function (b) { b.style = navStyle; });
+        [this._btnPrev, this._btnNext, this._btnToday, this._btnAdd, this._btnHidden].forEach(function (b) { b.style = navStyle; });
+        if (this._hiddenIcon) this._hiddenIcon.style = 'color:' + t.text + ';';
         this._title.style = 'font-weight:bold; color:' + t.text + '; font-size:' + Math.round(t.fs * 1.15) + 'px;';
         if (this._subTitle) this._subTitle.style = 'color:' + t.text + '; font-size:' + Math.round(t.fs * 0.82) + 'px;';
         this._head.style = 'spacing:' + this._px(4) + 'px; padding-bottom:' + this._px(6) + 'px;';
@@ -1310,13 +1311,18 @@ PlannerDesklet.prototype = {
             add('menuHPlus', function () { bump('height', 60, 160, 1600); });
             add('menuHMinus', function () { bump('height', -60, 160, 1600); });
             add('menuGoto', function () { self._gotoWeek(0); });
-            add('menuShowHidden', function () {
-                self._showHidden = !self._showHidden;
-                self._render();
-            });
+            add('menuShowHidden', function () { self._toggleHiddenView(); });
         } catch (e) {
             global.logError('[weekly-planner] could not add menu items: ' + e);
         }
+    },
+
+    _toggleHiddenView: function () {
+        this._showHidden = !this._showHidden;
+        if (this._hiddenIcon) {
+            this._hiddenIcon.icon_name = this._showHidden ? 'view-conceal-symbolic' : 'view-reveal-symbolic';
+        }
+        this._render();
     },
 
     _checkDay: function () {
@@ -1339,6 +1345,14 @@ PlannerDesklet.prototype = {
         this._btnNext = mk('›', function () { this._shiftWeek(1); }.bind(this));
         this._btnToday = mk('Today', function () { this._gotoWeek(0); }.bind(this));
         this._btnAdd = mk('＋', function () { this._openEditor(null, this._targetDate()); }.bind(this));
+        this._btnHidden = new St.Button({ reactive: true, can_focus: false, style_class: 'wp-nav' });
+        this._hiddenIcon = new St.Icon({
+            icon_name: 'view-reveal-symbolic',
+            icon_type: St.IconType.SYMBOLIC,
+            icon_size: this._px(11)
+        });
+        this._btnHidden.set_child(this._hiddenIcon);
+        this._btnHidden.connect('clicked', this._toggleHiddenView.bind(this));
         this._titleBox = new St.BoxLayout({ vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER });
         this._title = new St.Label({ text: '', style_class: 'wp-top-title', x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER });
         this._subTitle = new St.Label({ text: '', style_class: 'wp-top-sub', x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER });
@@ -1351,6 +1365,7 @@ PlannerDesklet.prototype = {
         head.add_actor(this._btnNext);
         head.add_actor(this._btnToday);
         head.add_actor(this._btnAdd);
+        head.add_actor(this._btnHidden);
         this._root.add_actor(head);
 
         // middle section: scroll area + right-edge handle
@@ -1729,6 +1744,17 @@ PlannerDesklet.prototype = {
         }.bind(this));
         row.add_actor(grip);
 
+        if (hidden) {
+            const hiddenIcon = new St.Icon({
+                icon_name: 'view-conceal-symbolic',
+                icon_type: St.IconType.SYMBOLIC,
+                icon_size: Math.max(10, Math.round(12 * (t.k || 1))),
+                y_align: Clutter.ActorAlign.CENTER,
+                style: 'color:' + t.head + '; opacity:0.75;'
+            });
+            row.add_actor(hiddenIcon);
+        }
+
         let chk = null, chkIcon = null;
         if (todo && this.cfg_showCheckbox !== false) {
             const chkSz = Math.max(14, Math.round(15 * (t.k || 1)));
@@ -1736,7 +1762,7 @@ PlannerDesklet.prototype = {
 
             chk = new St.Button({
                 style_class: 'wp-chk' + (done ? ' wp-chk-checked' : ''),
-                reactive: true,
+                reactive: !hidden,
                 can_focus: false,
                 y_align: Clutter.ActorAlign.CENTER
             });
@@ -1767,8 +1793,7 @@ PlannerDesklet.prototype = {
         if (done && hasStrike) titleClass += ' wp-strike';
 
         const title = new St.Label({
-            text: (hidden ? '[' + this._t('hidden') + '] ' : '') +
-                (e.important && this.cfg_showStar !== false ? '★ ' : '') + trunc(e.title, compact ? 60 : 120),
+            text: (e.important && this.cfg_showStar !== false ? '★ ' : '') + trunc(e.title, compact ? 60 : 120),
             style_class: titleClass,
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER
@@ -1777,7 +1802,7 @@ PlannerDesklet.prototype = {
         ct.set_line_wrap(false);
         ct.set_ellipsize(Pango.EllipsizeMode.END);
 
-        if (chk) {
+        if (chk && !hidden) {
             const checkColor = color || t.accent;
             const uncheckStyle = 'border-color:' + rgba(t.text, 0.40) + '; background-color: rgba(255, 255, 255, 0.05);';
             const checkStyle = 'background-color:' + checkColor + '; border-color:' + checkColor + ';';

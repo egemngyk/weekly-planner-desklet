@@ -45,8 +45,8 @@ The Configure window itself (setting names) is always shown in English.
   Both weekly recurring tasks and date-specific tasks are combined and displayed together on each day.
   Each entry stores its completed dates in a `done` array (`["YYYY-MM-DD", ...]`), so checking off a weekly
   recurring task only marks that date and does not affect other weeks. The `hidden` array works the same way:
-  hiding an entry from its edit dialog hides only that date's occurrence, and the entry can be revealed again
-  from the desklet's right-click menu.
+  hiding an entry from its edit dialog hides only that date's occurrence. Use the eye button next to **＋**
+  (or the right-click menu) to reveal hidden entries; their completion checkbox is disabled while hidden.
 - Removing or uninstalling the desklet does not delete data or settings files (so nothing is lost when reloading or reinstalling).
 
 ## Supported versions / assumptions
