@@ -24,6 +24,7 @@ Add the desklet as many times as you like; each one starts empty and independent
 - **Settings (Configure):** *General* — language, layout, size, UI scale, colors (including separate desklet text and entry text controls), frame, title formats.
   *Entries* — **JSON editor** with *Reload entries*, *Open in text editor*, and *Format JSON* actions, alongside **Visible days** and **Content** options.
 - **Resizing:** drag the right edge (`⋮`), the bottom edge (`⋯`) or the bottom-right corner (`◢`) with the mouse.
+  This can be turned off with **Settings → General → Size → Drag to resize**.
   The right-click menu also has *Width ±60*, *Height ±60* and *Go to this week*.
 - **Responsive columns:** the seven columns shrink with the desklet width; below a minimum column width
   they stop shrinking and horizontal scrolling takes over.

@@ -723,7 +723,7 @@ function mkEntry(text, hint, width) {
 /* Desklet                                                             */
 /* ------------------------------------------------------------------ */
 
-const CFG_KEYS = ['layoutMode', 'compact', 'highlightToday', 'doneStyle', 'width', 'height', 'fontSize',
+const CFG_KEYS = ['layoutMode', 'compact', 'highlightToday', 'doneStyle', 'width', 'height', 'dragResize', 'fontSize',
     'bgColor', 'textColor', 'entryAutoTextColor', 'entryTextColor', 'accentColor', 'dayHeaderColor', 'borderColor', 'importantColor',
     'opacity', 'deskletFrame', 'borderWidth', 'borderRadius', 'dateFormat', 'headerStyle', 'uiScale', 'language',
     'showDay0', 'showDay1', 'showDay2', 'showDay3', 'showDay4', 'showDay5', 'showDay6',
@@ -1256,6 +1256,7 @@ PlannerDesklet.prototype = {
     },
 
     _applyTheme: function () {
+        if (this.cfg_dragResize === false && this._rs) this._endResize(false);
         const a = Math.max(0.05, Math.min(1, this.cfg_opacity / 100));
         const bg = this.cfg_bgColor;
         const t = this._theme = {
@@ -1407,6 +1408,9 @@ PlannerDesklet.prototype = {
         const lbl = new St.Label({ text: glyph, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER });
         const self = this;
         const paint = function (on) {
+            const enabled = self.cfg_dragResize !== false;
+            if (enabled) h.show(); else h.hide();
+            h.reactive = enabled;
             const q = self._px.bind(self);
             const size = kind === 'r' ? 'width:' + q(10) + 'px; margin-left:' + q(2) + 'px;' :
                 kind === 'b' ? 'height:' + q(10) + 'px; margin-top:' + q(2) + 'px;' :
@@ -1417,9 +1421,9 @@ PlannerDesklet.prototype = {
         (this._handleList = this._handleList || []).push(paint);
         paint(false);
         h.set_child(lbl);
-        h.connect('notify::hover', function () { if (!this._rs) paint(h.hover); }.bind(this));
+        h.connect('notify::hover', function () { if (!this._rs) paint(this.cfg_dragResize !== false && h.hover); }.bind(this));
         h.connect('button-press-event', function (actor, event) {
-            if (event.get_button() !== 1) return false;
+            if (this.cfg_dragResize === false || event.get_button() !== 1) return false;
             this._startResize(kind, event);
             return true; // consume the event so the desklet itself isn't dragged
         }.bind(this));
@@ -1427,7 +1431,7 @@ PlannerDesklet.prototype = {
     },
 
     _startResize: function (kind, event) {
-        if (this._rs) return;
+        if (this.cfg_dragResize === false || this._rs) return;
         const c = event.get_coords();
         this._rs = { kind: kind, x: c[0], y: c[1], w: this.cfg_width, h: this.cfg_height };
         // So no events are missed when the pointer leaves the desklet (e.g. over other windows):
