@@ -1715,6 +1715,11 @@ PlannerDesklet.prototype = {
     _makeItem: function (e, date, rec) {
         const t = this._theme, compact = !!this.cfg_compact;
         const color = e.color || t.accent;
+        /* Entries keep their own solid color regardless of the desklet background color. */
+        const itemBg = rgba(color, 1);
+        const itemText = readable(t.text, itemBg);
+        const chkOffStyle = 'border-color:' + rgba(itemText, 0.65) + '; background-color:' + rgba(itemText, 0.12) + ';';
+        const chkOnStyle = 'background-color:' + itemText + '; border-color:' + itemText + ';';
         const ds = this.cfg_doneStyle;
         const todo = !!e.todo, done = todo && Model.isDone(e, date), hidden = !!e._hidden;
         const hasStrike = ds === 'strike' || ds === 'both';
@@ -1728,8 +1733,8 @@ PlannerDesklet.prototype = {
         });
         fillActor(btn);
 
-        const edge = e.important ? t.imp : color;
-        btn.style = 'border-left-color:' + edge + '; background-color:' + rgba(color, e.important ? 0.30 : 0.16) + ';';
+        const edge = e.important ? t.imp : itemText;
+        btn.style = 'border-left-color:' + edge + '; background-color:' + itemBg + '; color:' + itemText + ';';
         if (this._drag && this._drag.id === e.id) btn.opacity = 110;
         else if (hidden) btn.opacity = 100;
         else if (done && hasDim) btn.opacity = 120;
@@ -1742,7 +1747,8 @@ PlannerDesklet.prototype = {
             style_class: 'wp-grip',
             reactive: true,
             can_focus: false,
-            y_align: Clutter.ActorAlign.CENTER
+            y_align: Clutter.ActorAlign.CENTER,
+            style: 'color:' + rgba(itemText, 0.7) + ';'
         });
         grip.connect('button-press-event', function (actor, event) {
             if (event.get_button() !== 1) return false;
@@ -1757,7 +1763,7 @@ PlannerDesklet.prototype = {
                 icon_type: St.IconType.SYMBOLIC,
                 icon_size: Math.max(10, Math.round(12 * (t.k || 1))),
                 y_align: Clutter.ActorAlign.CENTER,
-                style: 'color:' + t.head + '; opacity:0.75;'
+                style: 'color:' + itemText + '; opacity:0.8;'
             });
             row.add_actor(hiddenIcon);
         }
@@ -1775,22 +1781,17 @@ PlannerDesklet.prototype = {
             });
             chk.set_size(chkSz, chkSz);
 
-            const checkColor = color || t.accent;
-            const iconFg = readable('#ffffff', checkColor) === '#ffffff' ? '#ffffff' : '#1c1e24';
-
             chkIcon = new St.Icon({
                 icon_name: 'object-select-symbolic',
                 icon_type: St.IconType.SYMBOLIC,
                 icon_size: iconSz,
                 style_class: 'wp-chk-icon',
-                style: 'color:' + iconFg + ';'
+                style: 'color:' + itemBg + ';'
             });
             chk.set_child(chkIcon);
             if (!done) chkIcon.hide();
 
-            const uncheckStyle = 'border-color:' + rgba(t.text, 0.40) + '; background-color: rgba(255, 255, 255, 0.05);';
-            const checkStyle = 'background-color:' + checkColor + '; border-color:' + checkColor + ';';
-            chk.style = done ? checkStyle : uncheckStyle;
+            chk.style = done ? chkOnStyle : chkOffStyle;
 
             row.add_actor(chk);
         }
@@ -1802,6 +1803,7 @@ PlannerDesklet.prototype = {
         const title = new St.Label({
             text: (e.important && this.cfg_showStar !== false ? '★ ' : '') + trunc(e.title, compact ? 60 : 120),
             style_class: titleClass,
+            style: 'color:' + itemText + ';',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER
         });
@@ -1810,20 +1812,16 @@ PlannerDesklet.prototype = {
         ct.set_ellipsize(Pango.EllipsizeMode.END);
 
         if (chk && !hidden) {
-            const checkColor = color || t.accent;
-            const uncheckStyle = 'border-color:' + rgba(t.text, 0.40) + '; background-color: rgba(255, 255, 255, 0.05);';
-            const checkStyle = 'background-color:' + checkColor + '; border-color:' + checkColor + ';';
-
             const updateVisual = function (isDone) {
                 if (isDone) {
                     chk.add_style_class_name('wp-chk-checked');
-                    chk.style = checkStyle;
+                    chk.style = chkOnStyle;
                     chkIcon.show();
                     if (hasStrike) title.add_style_class_name('wp-strike');
                     if (hasDim) btn.opacity = 120;
                 } else {
                     chk.remove_style_class_name('wp-chk-checked');
-                    chk.style = uncheckStyle;
+                    chk.style = chkOffStyle;
                     chkIcon.hide();
                     if (hasStrike) title.remove_style_class_name('wp-strike');
                     if (hasDim) btn.opacity = 255;
@@ -1843,7 +1841,8 @@ PlannerDesklet.prototype = {
             const first = trunc(e.notes.split('\n')[0], 70);
             const nl = new St.Label({
                 text: first,
-                style_class: 'wp-notes-lbl'
+                style_class: 'wp-notes-lbl',
+                style: 'color:' + itemText + ';'
             });
             nl.clutter_text.set_ellipsize(Pango.EllipsizeMode.END);
             col.add_actor(nl);
