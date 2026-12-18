@@ -21,7 +21,7 @@ Add the desklet as many times as you like; each one starts empty and independent
   Dragging onto another day moves the entry to that day.
 - **Complete:** ☐/☑ toggles a *To-do* entry (the entry is not deleted).
 - **Weeks:** ‹ › and **Today** in the header. Weekly repeating entries and date-specific entries are shown together.
-- **Settings (Configure):** *General* — language, layout, size, UI scale, colors, frame, title formats.
+- **Settings (Configure):** *General* — language, layout, size, UI scale, colors (including separate desklet text and entry text controls), frame, title formats.
   *Entries* — **JSON editor** with *Reload entries*, *Open in text editor*, and *Format JSON* actions, alongside **Visible days** and **Content** options.
 - **Resizing:** drag the right edge (`⋮`), the bottom edge (`⋯`) or the bottom-right corner (`◢`) with the mouse.
   The right-click menu also has *Width ±60*, *Height ±60* and *Go to this week*.

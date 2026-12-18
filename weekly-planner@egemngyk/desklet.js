@@ -724,7 +724,7 @@ function mkEntry(text, hint, width) {
 /* ------------------------------------------------------------------ */
 
 const CFG_KEYS = ['layoutMode', 'compact', 'highlightToday', 'doneStyle', 'width', 'height', 'fontSize',
-    'bgColor', 'textColor', 'accentColor', 'dayHeaderColor', 'borderColor', 'importantColor',
+    'bgColor', 'textColor', 'entryAutoTextColor', 'entryTextColor', 'accentColor', 'dayHeaderColor', 'borderColor', 'importantColor',
     'opacity', 'deskletFrame', 'borderWidth', 'borderRadius', 'dateFormat', 'headerStyle', 'uiScale', 'language',
     'showDay0', 'showDay1', 'showDay2', 'showDay3', 'showDay4', 'showDay5', 'showDay6',
     'showNotes', 'showCheckbox', 'showStar',
@@ -1260,8 +1260,8 @@ PlannerDesklet.prototype = {
         const bg = this.cfg_bgColor;
         const t = this._theme = {
             bg: rgba(bg, a),
-            text: readable(this.cfg_textColor, bg),
-            head: readable(this.cfg_dayHeaderColor, bg),
+            text: this.cfg_textColor || 'rgb(236,238,242)',
+            head: this.cfg_dayHeaderColor || 'rgb(170,180,200)',
             accent: this.cfg_accentColor,
             border: rgba(this.cfg_borderColor, a),
             imp: this.cfg_importantColor,
@@ -1715,9 +1715,13 @@ PlannerDesklet.prototype = {
     _makeItem: function (e, date, rec) {
         const t = this._theme, compact = !!this.cfg_compact;
         const color = e.color || t.accent;
-        /* Entries keep their own solid color regardless of the desklet background color. */
+        /* Entries keep their own solid color regardless of the desklet background color.
+         * Entry text is independent from the desklet text color: automatic contrast by
+         * default, or the explicit Entry text color setting when auto is turned off. */
         const itemBg = rgba(color, 1);
-        const itemText = readable(t.text, itemBg);
+        const itemText = this.cfg_entryAutoTextColor === false
+            ? (this.cfg_entryTextColor || 'rgb(236,238,242)')
+            : readable('rgb(236,238,242)', itemBg);
         const chkOffStyle = 'border-color:' + rgba(itemText, 0.65) + '; background-color:' + rgba(itemText, 0.12) + ';';
         const chkOnStyle = 'background-color:' + itemText + '; border-color:' + itemText + ';';
         const ds = this.cfg_doneStyle;

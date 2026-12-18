@@ -70,6 +70,8 @@
             "keys": [
                 "bgColor",
                 "textColor",
+                "entryAutoTextColor",
+                "entryTextColor",
                 "accentColor",
                 "dayHeaderColor",
                 "borderColor",
@@ -288,6 +290,18 @@
         "type": "colorchooser",
         "default": "rgb(236,238,242)",
         "description": "Text color"
+    },
+    "entryAutoTextColor": {
+        "type": "switch",
+        "default": true,
+        "description": "Auto entry text color",
+        "tooltip": "Pick black or white automatically for readability on each entry's background. Turn off to use the Entry text color setting."
+    },
+    "entryTextColor": {
+        "type": "colorchooser",
+        "default": "rgb(236,238,242)",
+        "description": "Entry text color",
+        "tooltip": "Text, notes and icons inside entries when automatic entry text color is off."
     },
     "accentColor": {
         "type": "colorchooser",
