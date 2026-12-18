@@ -1337,6 +1337,10 @@ PlannerDesklet.prototype = {
         if (this._subTitle) this._subTitle.style = 'color:' + t.text + '; font-size:' + Math.round(t.fs * 0.82) + 'px;';
         this._head.style = 'spacing:' + this._px(4) + 'px; padding-bottom:' + this._px(6) + 'px;';
         (this._handleList || []).forEach(function (h) { h(false); });
+        if (this._leftPad) {
+            this._leftPad.style = 'width:' + (this._px(10) + this._px(2)) + 'px;';
+            if (this.cfg_dragResize !== false) this._leftPad.show(); else this._leftPad.hide();
+        }
         this._btnToday.set_label(this._t('today'));
         (this._menuItems || []).forEach(function (m) {
             try { m[1].label.set_text(this._t(m[0])); } catch (e) { /* ignore */ }
@@ -1427,12 +1431,14 @@ PlannerDesklet.prototype = {
         head.add_actor(this._btnHidden);
         this._root.add_actor(head);
 
-        // middle section: scroll area + right-edge handle
+        // middle section: symmetric resize spacer + scroll area + right-edge handle
         const mid = new St.BoxLayout({ x_expand: true, y_expand: true });
         this._scroll = new St.ScrollView({ x_expand: true, y_expand: true });
         this._scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
         this._body = new St.BoxLayout({ vertical: true });
         this._scroll.add_actor(this._body);
+        this._leftPad = new St.Bin({ style: 'width:' + (this._px(10) + this._px(2)) + 'px;' });
+        mid.add_actor(this._leftPad);
         mid.add_actor(this._scroll);
         mid.add_actor(this._makeHandle('r'));
         this._root.add_actor(mid);
@@ -1652,13 +1658,19 @@ PlannerDesklet.prototype = {
     },
 
     _renderCols: function (week) {
-        // inner padding (16) + border + right handle (12) + vertical scrollbar allowance (22)
-        const pad2 = this._px(16) + 2 * this.cfg_borderWidth + this._px(12) + this._px(22);
+        // Symmetric horizontal insets: root padding + border + resize handle/pad on both
+        // sides + centered scrollbar allowance, so day cards have equal left/right gaps.
+        const handleW = this.cfg_dragResize !== false ? (this._px(10) + this._px(2)) : 0;
+        const innerPad = 2 * this._px(8) + 2 * this.cfg_borderWidth;
+        const viewportW = Math.max(0, this.cfg_width - innerPad - 2 * handleW);
+        const contentAvail = Math.max(0, viewportW - this._px(22));
         const gap = this._px(4);
         const vis = this._visibleDays();
         if (!vis.length) { this._body.add_actor(new St.Label({ text: this._t('allHidden') })); return; }
-        const colW = Math.max(this._px(70), Math.floor((this.cfg_width - pad2 - (vis.length - 1) * gap) / vis.length));
-        const cols = new St.BoxLayout({ style: 'spacing:' + gap + 'px;' });
+        const colW = Math.max(this._px(70), Math.floor((contentAvail - (vis.length - 1) * gap) / vis.length));
+        const totalW = colW * vis.length + (vis.length - 1) * gap;
+        const leftMargin = totalW < viewportW ? Math.floor((viewportW - totalW) / 2) : 0;
+        const cols = new St.BoxLayout({ style: 'spacing:' + gap + 'px; margin-left:' + leftMargin + 'px;' });
         const todayStr = this._todayStr, target = this._targetIndex();
         const nCols = Math.max(1, +this.cfg_entryCols || 1); // entry sub-columns within each day column
         const sp = this.cfg_compact ? this._px(2) : this._px(4);
