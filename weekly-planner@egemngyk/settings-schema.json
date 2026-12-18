@@ -81,6 +81,7 @@
             "title": "Frame and transparency",
             "keys": [
                 "opacity",
+                "deskletFrame",
                 "borderWidth",
                 "borderRadius"
             ]
@@ -315,6 +316,12 @@
         "max": 100,
         "step": 1,
         "description": "Background opacity (%)"
+    },
+    "deskletFrame": {
+        "type": "switch",
+        "default": true,
+        "description": "Show desklet frame",
+        "tooltip": "Show the Cinnamon desklet decoration (border, background and padding) around the planner. Turn off to remove the outer frame."
     },
     "borderWidth": {
         "type": "spinbutton",

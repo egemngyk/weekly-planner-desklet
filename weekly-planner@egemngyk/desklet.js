@@ -725,7 +725,7 @@ function mkEntry(text, hint, width) {
 
 const CFG_KEYS = ['layoutMode', 'compact', 'highlightToday', 'doneStyle', 'width', 'height', 'fontSize',
     'bgColor', 'textColor', 'accentColor', 'dayHeaderColor', 'borderColor', 'importantColor',
-    'opacity', 'borderWidth', 'borderRadius', 'dateFormat', 'headerStyle', 'uiScale', 'language',
+    'opacity', 'deskletFrame', 'borderWidth', 'borderRadius', 'dateFormat', 'headerStyle', 'uiScale', 'language',
     'showDay0', 'showDay1', 'showDay2', 'showDay3', 'showDay4', 'showDay5', 'showDay6',
     'showNotes', 'showCheckbox', 'showStar',
     'entryCols', 'entryRows', 'entryFixedStack', 'maxEntriesPerDay', 'deskletTitle'];
@@ -1268,6 +1268,13 @@ PlannerDesklet.prototype = {
             k: Math.max(0.5, Math.min(3, (+this.cfg_uiScale || 100) / 100))
         };
         t.fs = Math.round(this.cfg_fontSize * t.k * 10) / 10; // scaled font size
+        /* Cinnamon draws its own themed frame around the desklet content (desklet-with-borders).
+         * Clear it inline when the user turns the frame off; restore the theme style when on. */
+        if (this.content) {
+            this.content.style = this.cfg_deskletFrame === false
+                ? 'border:none; border-width:0; background-color:transparent; padding:0; box-shadow:none;'
+                : '';
+        }
         this._root.set_size(this.cfg_width, this.cfg_height);
         this._root.style = 'background-color:' + t.bg + '; border:' + this.cfg_borderWidth + 'px solid ' + t.border +
             '; border-radius:' + this.cfg_borderRadius + 'px; padding:' + this._px(8) + 'px; color:' + t.text + '; font-size:' + t.fs + 'px;';
