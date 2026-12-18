@@ -119,9 +119,11 @@ EOF
     echo "Created template: $DATA_DIR/settings.json"
 fi
 
-# Reload desklet in Cinnamon if Cinnamon is running
-if command -v gdbus >/dev/null 2>&1; then
-    gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.ReloadXlet "$UUID" "DESKLET" >/dev/null 2>&1 || true
-    echo "Reloaded desklet in Cinnamon."
+
+# Reload desklet in Cinnamon
+if command -v gdbus > /dev/null 2>&1; then
+    gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon \
+        --method org.Cinnamon.ReloadXlet "$UUID" "DESKLET" > /dev/null 2>&1 || true
+    echo "Reloaded in Cinnamon."
 fi
 echo
