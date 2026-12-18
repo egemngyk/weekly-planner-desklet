@@ -164,6 +164,56 @@ function readable(fg, bg) {
     if (r >= 3.2) return fg;
     return b > 0.4 ? 'rgb(20,20,24)' : 'rgb(245,245,250)';
 }
+function rgbToHsl(p) {
+    const r = p[0] / 255, g = p[1] / 255, b = p[2] / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h = 0, s = 0;
+    const l = (max + min) / 2;
+    if (max !== min) {
+        const d = max - min;
+        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+        else if (max === g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        h /= 6;
+    }
+    return [h, s, l];
+}
+function hue2rgb(p, q, t) {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+}
+function hslToRgb(h, s, l) {
+    if (s === 0) { const v = Math.round(l * 255); return [v, v, v]; }
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    return [Math.round(hue2rgb(p, q, h + 1 / 3) * 255),
+        Math.round(hue2rgb(p, q, h) * 255),
+        Math.round(hue2rgb(p, q, h - 1 / 3) * 255)];
+}
+/* Light or dark shade of the same color (hue preserved). */
+function shadeColor(color, light) {
+    const hsl = rgbToHsl(parseColor(color));
+    const l = light ? Math.max(hsl[2], 0.72) : Math.min(hsl[2], 0.30);
+    const c = hslToRgb(hsl[0], hsl[1], l);
+    return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+}
+function contrastRatio(a, b) {
+    const la = lum(parseColor(a)), lb = lum(parseColor(b));
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+/* auto: keep the color if it already contrasts, otherwise pick the closer light/dark shade. */
+function contrastColor(base, mode, bg) {
+    if (mode === 'light') return shadeColor(base, true);
+    if (mode === 'dark') return shadeColor(base, false);
+    if (contrastRatio(base, bg) >= 3.2) return base;
+    const light = shadeColor(base, true), dark = shadeColor(base, false);
+    return contrastRatio(light, bg) >= contrastRatio(dark, bg) ? light : dark;
+}
 
 function formatRange(s, fmt, lang) {
     const lg = I18N[lang] || I18N.en;
@@ -724,7 +774,7 @@ function mkEntry(text, hint, width) {
 /* ------------------------------------------------------------------ */
 
 const CFG_KEYS = ['layoutMode', 'compact', 'highlightToday', 'doneStyle', 'width', 'height', 'dragResize', 'fontSize',
-    'bgColor', 'textColor', 'entryTextMode', 'accentColor', 'dayHeaderColor', 'borderColor', 'importantColor',
+    'bgColor', 'textColor', 'entryColorMode', 'entryAutoTextColor', 'entryTextColor', 'accentColor', 'dayHeaderColor', 'borderColor', 'importantColor',
     'opacity', 'deskletFrame', 'borderWidth', 'borderRadius', 'dateFormat', 'headerStyle', 'uiScale', 'language',
     'showDay0', 'showDay1', 'showDay2', 'showDay3', 'showDay4', 'showDay5', 'showDay6',
     'showNotes', 'showCheckbox', 'showStar',
@@ -1720,15 +1770,14 @@ PlannerDesklet.prototype = {
 
     _makeItem: function (e, date, rec) {
         const t = this._theme, compact = !!this.cfg_compact;
-        const color = e.color || t.accent;
-        /* Entries keep their own solid color regardless of the desklet background color.
-         * Entry text is independent from the desklet text color: automatic contrast by
-         * default, or forced light/dark text, while the entry background stays unchanged. */
-        const itemBg = rgba(color, 1);
-        const textMode = this.cfg_entryTextMode || 'auto';
-        const itemText = textMode === 'light' ? 'rgb(245,245,250)'
-            : textMode === 'dark' ? 'rgb(20,20,24)'
-                : readable('rgb(236,238,242)', itemBg);
+        const baseColor = e.color || t.accent;
+        /* Entry cards keep their hue but can contrast with the desklet background.
+         * Auto/Light/Dark affects the card background; entry text keeps its own controls. */
+        const cardColor = contrastColor(baseColor, this.cfg_entryColorMode || 'auto', this.cfg_bgColor || 'rgb(28,30,36)');
+        const itemBg = rgba(cardColor, 1);
+        const itemText = this.cfg_entryAutoTextColor === false
+            ? (this.cfg_entryTextColor || 'rgb(236,238,242)')
+            : readable('rgb(236,238,242)', itemBg);
         const chkOffStyle = 'border-color:' + rgba(itemText, 0.65) + '; background-color:' + rgba(itemText, 0.12) + ';';
         const chkOnStyle = 'background-color:' + itemText + '; border-color:' + itemText + ';';
         const ds = this.cfg_doneStyle;

@@ -71,7 +71,9 @@
             "keys": [
                 "bgColor",
                 "textColor",
-                "entryTextMode",
+                "entryColorMode",
+                "entryAutoTextColor",
+                "entryTextColor",
                 "accentColor",
                 "dayHeaderColor",
                 "borderColor",
@@ -297,16 +299,28 @@
         "default": "rgb(236,238,242)",
         "description": "Text color"
     },
-    "entryTextMode": {
+    "entryColorMode": {
         "type": "combobox",
         "default": "auto",
-        "description": "Entry text contrast",
-        "tooltip": "Choose entry text as light or dark automatically from the entry background, or force light/dark text. Entry background colors stay unchanged.",
+        "description": "Entry card color contrast",
+        "tooltip": "Choose entry card colors automatically to contrast with the desklet background, or force a light or dark shade of each entry's own color. The hue stays the same.",
         "options": {
             "Auto": "auto",
             "Light": "light",
             "Dark": "dark"
         }
+    },
+    "entryAutoTextColor": {
+        "type": "switch",
+        "default": true,
+        "description": "Auto entry text color",
+        "tooltip": "Pick black or white automatically for readability on each entry's background. Turn off to use the Entry text color setting."
+    },
+    "entryTextColor": {
+        "type": "colorchooser",
+        "default": "rgb(236,238,242)",
+        "description": "Entry text color",
+        "tooltip": "Text, notes and icons inside entries when automatic entry text color is off."
     },
     "accentColor": {
         "type": "colorchooser",
