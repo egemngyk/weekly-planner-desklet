@@ -724,7 +724,7 @@ function mkEntry(text, hint, width) {
 /* ------------------------------------------------------------------ */
 
 const CFG_KEYS = ['layoutMode', 'compact', 'highlightToday', 'doneStyle', 'width', 'height', 'dragResize', 'fontSize',
-    'bgColor', 'textColor', 'entryAutoTextColor', 'entryTextColor', 'accentColor', 'dayHeaderColor', 'borderColor', 'importantColor',
+    'bgColor', 'textColor', 'entryTextMode', 'accentColor', 'dayHeaderColor', 'borderColor', 'importantColor',
     'opacity', 'deskletFrame', 'borderWidth', 'borderRadius', 'dateFormat', 'headerStyle', 'uiScale', 'language',
     'showDay0', 'showDay1', 'showDay2', 'showDay3', 'showDay4', 'showDay5', 'showDay6',
     'showNotes', 'showCheckbox', 'showStar',
@@ -1266,7 +1266,8 @@ PlannerDesklet.prototype = {
             accent: this.cfg_accentColor,
             border: rgba(this.cfg_borderColor, a),
             imp: this.cfg_importantColor,
-            k: Math.max(0.5, Math.min(3, (+this.cfg_uiScale || 100) / 100))
+            k: Math.max(0.5, Math.min(3, (+this.cfg_uiScale || 100) / 100)),
+            handle: readable('rgb(245,245,250)', bg)
         };
         t.fs = Math.round(this.cfg_fontSize * t.k * 10) / 10; // scaled font size
         /* Cinnamon draws its own themed frame around the desklet content (desklet-with-borders).
@@ -1402,8 +1403,6 @@ PlannerDesklet.prototype = {
     /* kind: 'r' right edge (width), 'b' bottom edge (height), 'c' bottom-right corner (both) */
     _makeHandle: function (kind) {
         const glyph = kind === 'r' ? '⋮' : (kind === 'b' ? '⋯' : '◢');
-        const idle = kind === 'c' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)';
-        const hover = 'rgba(255,255,255,0.5)';
         const h = new St.Bin({ reactive: true, track_hover: true, can_focus: false });
         const lbl = new St.Label({ text: glyph, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER });
         const self = this;
@@ -1412,11 +1411,14 @@ PlannerDesklet.prototype = {
             if (enabled) h.show(); else h.hide();
             h.reactive = enabled;
             const q = self._px.bind(self);
+            /* Match the handle to the desklet background so it stays visible on light and dark themes. */
+            const ink = (self._theme && self._theme.handle) ||
+                readable('rgb(245,245,250)', self.cfg_bgColor || 'rgb(28,30,36)');
             const size = kind === 'r' ? 'width:' + q(10) + 'px; margin-left:' + q(2) + 'px;' :
                 kind === 'b' ? 'height:' + q(10) + 'px; margin-top:' + q(2) + 'px;' :
                     'width:' + q(16) + 'px; height:' + q(10) + 'px; margin-top:' + q(2) + 'px;';
-            h.style = size + ' border-radius:3px; background-color:' + (on ? 'rgba(255,255,255,0.12)' : 'transparent') + ';';
-            lbl.style = 'font-size:' + q(8) + 'px; padding:0; color:' + (on ? hover : idle) + ';';
+            h.style = size + ' border-radius:3px; background-color:' + rgba(ink, on ? 0.28 : (kind === 'c' ? 0.18 : 0.10)) + ';';
+            lbl.style = 'font-size:' + q(8) + 'px; padding:0; color:' + rgba(ink, on ? 1 : 0.85) + ';';
         };
         (this._handleList = this._handleList || []).push(paint);
         paint(false);
@@ -1721,11 +1723,12 @@ PlannerDesklet.prototype = {
         const color = e.color || t.accent;
         /* Entries keep their own solid color regardless of the desklet background color.
          * Entry text is independent from the desklet text color: automatic contrast by
-         * default, or the explicit Entry text color setting when auto is turned off. */
+         * default, or forced light/dark text, while the entry background stays unchanged. */
         const itemBg = rgba(color, 1);
-        const itemText = this.cfg_entryAutoTextColor === false
-            ? (this.cfg_entryTextColor || 'rgb(236,238,242)')
-            : readable('rgb(236,238,242)', itemBg);
+        const textMode = this.cfg_entryTextMode || 'auto';
+        const itemText = textMode === 'light' ? 'rgb(245,245,250)'
+            : textMode === 'dark' ? 'rgb(20,20,24)'
+                : readable('rgb(236,238,242)', itemBg);
         const chkOffStyle = 'border-color:' + rgba(itemText, 0.65) + '; background-color:' + rgba(itemText, 0.12) + ';';
         const chkOnStyle = 'background-color:' + itemText + '; border-color:' + itemText + ';';
         const ds = this.cfg_doneStyle;
