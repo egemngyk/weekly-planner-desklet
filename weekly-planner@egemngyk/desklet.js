@@ -1435,6 +1435,10 @@ PlannerDesklet.prototype = {
         const mid = new St.BoxLayout({ x_expand: true, y_expand: true });
         this._scroll = new St.ScrollView({ x_expand: true, y_expand: true });
         this._scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
+        /* Keep both painting and input picking clipped to the visible scroll viewport.
+         * Without this, scrolled-off entries and buttons still receive clicks and
+         * their hitboxes overlap the header (including the ＋ button) and the desktop. */
+        this._scroll.set_clip_to_allocation(true);
         this._body = new St.BoxLayout({ vertical: true });
         this._scroll.add_actor(this._body);
         this._leftPad = new St.Bin({ style: 'width:' + (this._px(10) + this._px(2)) + 'px;' });
